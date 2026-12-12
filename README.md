@@ -1,5 +1,19 @@
 # Network Simulator for Linux
 
+## Install on Ubuntu amd64
+
+Download the .deb and its checksum from the [Linux v0.1.0 release](https://github.com/dengelkes79/Network-Simulator-Linux/releases/tag/v0.1.0).
+Install it with:
+
+```bash
+sudo apt install ./network-simulator_0.1.0_amd64.deb
+```
+
+Launch **Network Simulator** from Applications. The package includes the .NET runtime.
+To uninstall, run `sudo apt remove network-simulator`.
+
+## Build from source
+
 Build from this checkout with the .NET 10 SDK and GTK 3 installed.
 The engine and GTK editor sources required to build are included.
 
