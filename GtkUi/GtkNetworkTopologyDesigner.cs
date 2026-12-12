@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Eto.Drawing;
 using Eto.Forms;
 
@@ -62,7 +63,7 @@ internal sealed partial class NetworkTopologyDesigner : Form
             if (picker.ShowDialog(this) != DialogResult.Ok) return;
             if (Devices.Length > 0 && MessageBox.Show(this, "Replace the current topology?", "Import Network Topology",
                 MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            Edit(() => ImportTopology(picker.FileName, preload.Checked == true));
+            ImportTopology(picker.FileName, preload.Checked == true);
         }
         void SelectTool() { if (!chooseCable) SetTool(null, false); }
         void CableTool() => SetTool(null, !chooseCable);
@@ -278,17 +279,53 @@ internal sealed partial class NetworkTopologyDesigner : Form
         toolStatus.Text = "Student starter captured. Click Save Topology to apply it to the question.";
     });
 
-    internal void ImportTopology(string path, bool preload)
+    private bool importing;
+
+    internal async void ImportTopology(string path, bool preload)
     {
-        var imported = JsonNode.Parse((string)Call("Import", path, preload)!)!.AsObject();
-        imported["Links"] ??= new JsonArray();
-        CloseConsoles();
-        working = imported;
-        ResetDesignerLab();
-        RefreshTopology();
-        ClearLayoutHistory();
-        SetTool(null, false);
-        RefreshCanvasBounds();
+        if (importing || designerClosing) return;
+        importing = true;
+        Content.Enabled = false;
+        toolStatus.Text = "Importing topology…";
+        JsonObject? imported = null;
+        Exception? failure = null;
+        try
+        {
+            imported = await Task.Run(() => JsonNode.Parse((string)Call("Import", path, preload)!)!.AsObject());
+        }
+        catch (Exception error)
+        {
+            failure = error;
+        }
+
+        Application.Instance.AsyncInvoke(() =>
+        {
+            if (designerClosing || IsDisposed) return;
+            importing = false;
+            Content.Enabled = true;
+            if (failure != null || imported == null)
+            {
+                toolStatus.Text = "Topology import failed.";
+                if (failure != null) GtkExceptionPopup.Report(this, "Could not import topology", failure);
+                return;
+            }
+            Edit(() =>
+            {
+                imported["Links"] ??= new JsonArray();
+                CloseConsoles();
+                RunLab("DisconnectAdapters");
+                lab = null;
+                designerDevices = null;
+                canvas.ClearRuntimeState();
+                working = imported;
+                RefreshTopology();
+                ClearLayoutHistory();
+                SetTool(null, false);
+                RefreshCanvasBounds();
+                Title = Path.GetFileNameWithoutExtension(path) + " — Network Simulator";
+                toolStatus.Text = "Topology imported. Select Start All Devices to run it.";
+            });
+        });
     }
 
     private JsonObject[] Devices => working["Devices"]!.AsArray().OfType<JsonObject>().ToArray();

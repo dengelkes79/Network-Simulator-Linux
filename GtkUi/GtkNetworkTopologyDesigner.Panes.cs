@@ -135,20 +135,46 @@ internal sealed partial class NetworkTopologyDesigner
         return group;
     }
 
+    private readonly TextArea compactSummary = new() { ReadOnly = true, Wrap = false, Height = 350 };
+    private readonly TextArea compactIpMap = new() { ReadOnly = true, Wrap = false, Height = 350 };
+    private const int DetailedInspectorDeviceLimit = 100;
+
     private void RefreshInspector()
     {
         var devices = Devices.OrderBy(device => (string?)device["Name"], StringComparer.OrdinalIgnoreCase).ToArray();
         var links = Links;
         var names = devices.ToDictionary(device => (string)device["Id"]!, DisplayDevice);
+        var linksByDevice = links.SelectMany(link => new[]
+        {
+            (Id: (string)link["FromId"]!, Link: link),
+            (Id: (string)link["ToId"]!, Link: link)
+        }).ToLookup(item => item.Id, item => item.Link);
         counts.Text = $"{devices.Length} devices · {links.Length} connections";
         summary.Items.Clear();
         linkLights.Clear();
         summaryNames.Clear();
+        if (devices.Length > DetailedInspectorDeviceLimit)
+        {
+            compactSummary.Text = string.Join("\n", devices.Select(device =>
+            {
+                string id = (string)device["Id"]!;
+                var peers = linksByDevice[id].Select(link =>
+                {
+                    bool outgoing = (string?)link["FromId"] == id;
+                    string peer = (string)link[outgoing ? "ToId" : "FromId"]!;
+                    return names.GetValueOrDefault(peer, peer);
+                });
+                return $"{names[id]}  ({(string?)device["Kind"]})  {string.Join(", ", peers)}";
+            }));
+            summary.Items.Add(compactSummary);
+            RefreshIpMap();
+            return;
+        }
         foreach (var device in devices)
         {
             string id = (string)device["Id"]!;
             var entries = new StackLayout { Padding = new Padding(15, 0, 0, 4), Spacing = 2 };
-            foreach (var link in links.Where(link => (string?)link["FromId"] == id || (string?)link["ToId"] == id))
+            foreach (var link in linksByDevice[id])
             {
                 bool outgoing = (string?)link["FromId"] == id;
                 string linkId = (string)link["Id"]!;
@@ -159,7 +185,7 @@ internal sealed partial class NetworkTopologyDesigner
                 entries.Items.Add(row);
                 linkLights[linkId + "/" + id] = row;
             }
-            foreach (var port in DevicePorts(device).Where(port => !links.Any(link =>
+            foreach (var port in DevicePorts(device).Where(port => !linksByDevice[id].Any(link =>
                 ((string?)link["FromId"] == id && string.Equals((string?)link["FromInterface"], port, StringComparison.OrdinalIgnoreCase)) ||
                 ((string?)link["ToId"] == id && string.Equals((string?)link["ToInterface"], port, StringComparison.OrdinalIgnoreCase)))))
                 entries.Items.Add(new Label { Text = $"● {ShortPort(port)} (available)", TextColor = Colors.Gray });
@@ -208,14 +234,16 @@ internal sealed partial class NetworkTopologyDesigner
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(port => port, StringComparer.OrdinalIgnoreCase).ToArray();
             return (Device: device, Id: id, Name: DisplayDevice(device), Running: running, Ports: ports);
         }).ToArray();
-        string layout = System.Text.Json.JsonSerializer.Serialize(groups.Select(group => (new { group.Id, group.Name, group.Ports })));
+        bool compact = groups.Length > DetailedInspectorDeviceLimit;
+        string layout = compact ? "compact" : System.Text.Json.JsonSerializer.Serialize(groups.Select(group => new { group.Id, group.Name, group.Ports }));
         if (layout != ipLayout)
         {
             ipLayout = layout;
             ipMap.Items.Clear();
             ipHeaders.Clear();
             ipRows.Clear();
-            foreach (var group in groups)
+            if (compact) ipMap.Items.Add(compactIpMap);
+            foreach (var group in compact ? groups.Take(0) : groups)
             {
                 var rows = new StackLayout { Padding = new Padding(8, 0, 0, 4), Spacing = 2 };
                 foreach (string port in group.Ports)
@@ -233,11 +261,13 @@ internal sealed partial class NetworkTopologyDesigner
         object? topology = RuntimeTopology;
         object? tree = topology == null ? null : CallRuntime("TopologySpanningTree", "Compute", topology, Type.Missing);
         var portStatus = tree?.GetType().GetMethod("PortStatus", RuntimeMethods);
+        var compactRows = new System.Text.StringBuilder();
         foreach (var group in groups)
         {
-            var header = ipHeaders[group.Id];
+
             string heading = WithHostname(group.Name, group.Device);
-            if (header.Text != heading) header.Text = heading;
+            if (compact) compactRows.AppendLine(heading);
+            else if (ipHeaders[group.Id].Text != heading) ipHeaders[group.Id].Text = heading;
             object? runtimeDevice = topology == null ? null : CallPortable("Device", group.Id);
             foreach (string port in group.Ports)
             {
@@ -251,14 +281,21 @@ internal sealed partial class NetworkTopologyDesigner
                 string stp = runtimeDevice == null ? "" : (string?)portStatus?.Invoke(tree, [runtimeDevice, port]) ?? "";
                 string mask = ipv6 ? "" : (string?)entry?["Mask"] ?? "";
                 string value = assigned ? (address + " " + mask).Trim() : "unassigned";
-                var row = ipRows[(group.Id, port)];
+
                 string status = !enabled ? "shutdown" : up ? "up" : "down";
                 string text = stp.Length == 0 ? $"{ShortPort(port)}  —  {value} ({status})" :
                     $"▲ {ShortPort(port)}  —  {value} ({status}) · {stp}";
+                if (compact)
+                {
+                    compactRows.Append("  ").AppendLine(text);
+                    continue;
+                }
+                var row = ipRows[(group.Id, port)];
                 if (row.Text != text) row.Text = text;
                 row.TextColor = stp.Length > 0 ? StpColor : !enabled || !assigned ? Colors.Gray : up ? UpColor : DownColor;
             }
         }
+        if (compact && compactIpMap.Text != compactRows.ToString()) compactIpMap.Text = compactRows.ToString();
         foreach (var (key, label) in linkLights)
             label.TextColor = canvas.LinkStates?.GetValueOrDefault(key[..key.IndexOf('/')]) == true ? UpColor : DownColor;
     }

@@ -13,28 +13,12 @@ internal static class Program
     private static void Main(string[] args)
     {
         var app = new Application(Eto.Platforms.Gtk);
-        JsonObject? topology = null;
-        string title = "Network Simulator";
-        string? openError = null;
-        if (args is [var path])
+        var designer = new NetworkTopologyDesigner(typeof(GammaTopologyAuthoring), null, SaveTopology)
         {
-            try
-            {
-                topology = JsonNode.Parse(GammaTopologyAuthoring.Import(path, true))!.AsObject();
-                title = Path.GetFileNameWithoutExtension(path) + " — Network Simulator";
-            }
-            catch (Exception error)
-            {
-                openError = error.GetBaseException().Message;
-            }
-        }
-
-        var designer = new NetworkTopologyDesigner(typeof(GammaTopologyAuthoring), topology, SaveTopology)
-        {
-            Title = title
+            Title = "Network Simulator"
         };
-        if (openError != null)
-            designer.Shown += (_, _) => MessageBox.Show(designer, openError, "Could not open topology");
+        if (args is [var path])
+            designer.Shown += (_, _) => designer.ImportTopology(path, true);
         app.Run(designer);
     }
 

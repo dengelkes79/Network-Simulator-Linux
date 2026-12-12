@@ -36,7 +36,7 @@ public static class GammaTopologyAuthoring
             topology = Read(document);
             foreach (var device in topology.Devices.Where(TopologyDevicePower.Supported))
             {
-                var console = new TopologyCliEngine(device, topology);
+                var console = new TopologyCliEngine(device);
                 console.Execute("enable");
                 console.Execute("write memory");
             }
