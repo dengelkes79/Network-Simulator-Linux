@@ -10,6 +10,15 @@ public static class GammaTopologyAuthoring
     public static void Export(string path, string topology) =>
         TopologyFile.Export(path, Read(JsonNode.Parse(topology)!.AsObject()));
 
+    public static (string Topology, string Report) ImportPacketTracer(string path)
+    {
+        var imported = Path.GetExtension(path).Equals(".pkt", StringComparison.OrdinalIgnoreCase)
+            ? PacketTracerImport.ImportPkt(path)
+            : PacketTracerImport.ImportXml(path);
+        TopologyFile.Validate(imported.Topology);
+        return (JsonSerializer.Serialize(imported.Topology), imported.FormatReport());
+    }
+
     public static string Import(string path, bool useSavedConfiguration)
     {
         using var input = File.OpenRead(path);

@@ -1,13 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -44,37 +41,21 @@ internal static class PacketTracerImport
         @"^(?:FastEthernet|GigabitEthernet|TenGigabitEthernet|Ethernet|Serial)[0-9]+(?:/[0-9]+){0,2}$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal static async Task<Result> DecodeAsync(string executable, string path)
+    internal static Result ImportPkt(string path)
     {
-        var directory = Directory.CreateTempSubdirectory("cert-exam-pkt-");
-        try
-        {
-            var start = new ProcessStartInfo(Path.GetFullPath(executable))
-            {
-                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = directory.FullName
-            };
-            foreach (string argument in new[] { "unpack", Path.GetFullPath(path), "-o", directory.FullName })
-                start.ArgumentList.Add(argument);
-            using var process = Process.Start(start) ?? throw new IOException("Unable to start the Packet Tracer converter.");
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException)
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().ConfigureAwait(false);
-                throw new IOException("Packet Tracer conversion exceeded two minutes.");
-            }
-            string xml = Path.Combine(directory.FullName, Path.GetFileNameWithoutExtension(path) + ".xml");
-            if (process.ExitCode != 0 || !File.Exists(xml))
-                throw new InvalidDataException($"The converter did not produce a topology XML file (exit code {process.ExitCode}).");
-            return ImportXml(xml);
-        }
-        finally { directory.Delete(recursive: true); }
+        using var xml = PacketTracerDecoder.Decode(path);
+        return ImportXml(xml);
     }
 
     internal static Result ImportXml(string path)
     {
-        using var reader = XmlReader.Create(path, new XmlReaderSettings
+        using var xml = File.OpenRead(path);
+        return ImportXml(xml);
+    }
+
+    private static Result ImportXml(Stream xml)
+    {
+        using var reader = XmlReader.Create(xml, new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 32 * 1024 * 1024
         });

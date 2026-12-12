@@ -59,9 +59,9 @@ internal sealed partial class NetworkTopologyDesigner : Form
         void ImportFromFile()
         {
             using var picker = new OpenFileDialog { Title = "Import Network Topology" };
-            picker.Filters.Add(new FileFilter("CertExam Studio topology", ".cetopology"));
+            picker.Filters.Add(new FileFilter("Supported topologies", ".cetopology", ".pkt", ".xml"));
             if (picker.ShowDialog(this) != DialogResult.Ok) return;
-            if (Devices.Length > 0 && MessageBox.Show(this, "Replace the current topology?", "Import Network Topology",
+            if (!IsPacketTracer(picker.FileName) && Devices.Length > 0 && MessageBox.Show(this, "Replace the current topology?", "Import Network Topology",
                 MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             ImportTopology(picker.FileName, preload.Checked == true);
         }
@@ -280,6 +280,7 @@ internal sealed partial class NetworkTopologyDesigner : Form
     });
 
     private bool importing;
+    private static bool IsPacketTracer(string path) => Path.GetExtension(path).ToLowerInvariant() is ".pkt" or ".xml";
 
     internal async void ImportTopology(string path, bool preload)
     {
@@ -289,9 +290,18 @@ internal sealed partial class NetworkTopologyDesigner : Form
         toolStatus.Text = "Importing topology…";
         JsonObject? imported = null;
         Exception? failure = null;
+        string? report = null;
         try
         {
-            imported = await Task.Run(() => JsonNode.Parse((string)Call("Import", path, preload)!)!.AsObject());
+            (imported, report) = await Task.Run(() =>
+            {
+                if (IsPacketTracer(path))
+                {
+                    var result = ((string Topology, string Report))Call("ImportPacketTracer", path)!;
+                    return (JsonNode.Parse(result.Topology)!.AsObject(), result.Report);
+                }
+                return (JsonNode.Parse((string)Call("Import", path, preload)!)!.AsObject(), (string?)null);
+            });
         }
         catch (Exception error)
         {
@@ -311,6 +321,14 @@ internal sealed partial class NetworkTopologyDesigner : Form
             }
             Edit(() =>
             {
+                if (report != null && !ConfirmPacketTracerImport(report, Devices.Length > 0 ||
+                    Links.Length > 0 || working["CanvasLabels"] is JsonArray { Count: > 0 } ||
+                    working["DrawingShapes"] is JsonArray { Count: > 0 } ||
+                    working["GradingRules"] is JsonArray { Count: > 0 }))
+                {
+                    toolStatus.Text = "Import canceled.";
+                    return;
+                }
                 imported["Links"] ??= new JsonArray();
                 CloseConsoles();
                 RunLab("DisconnectAdapters");
@@ -326,6 +344,41 @@ internal sealed partial class NetworkTopologyDesigner : Form
                 toolStatus.Text = "Topology imported. Select Start All Devices to run it.";
             });
         });
+    }
+
+    private bool ConfirmPacketTracerImport(string report, bool replacing)
+    {
+        using var preview = new Dialog<bool>
+        {
+            Title = "Preview Packet Tracer Import",
+            ClientSize = new Size(650, 380),
+            Resizable = true
+        };
+        var apply = Button("Import", () => preview.Close(true));
+        var cancel = Button("Cancel", () => preview.Close(false));
+        var export = Button("Export Report…", () =>
+        {
+            using var picker = new SaveFileDialog { Title = "Export Packet Tracer Import Report",
+                FileName = "packet-tracer-import-report.txt" };
+            picker.Filters.Add(new FileFilter("Text report", ".txt"));
+            if (picker.ShowDialog(preview) != DialogResult.Ok) return;
+            try { File.WriteAllText(picker.FileName, report); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { MessageBox.Show(preview, error.Message, "Could not export report"); }
+        });
+        preview.AbortButton = cancel;
+        preview.Content = new TableLayout
+        {
+            Padding = 12, Spacing = new Size(8, 8),
+            Rows =
+            {
+                new TableRow(new Label { Text = replacing ? "Importing replaces the current topology." : "Review before importing." }),
+                new TableRow(new TableCell(new TextArea { ReadOnly = true, Wrap = false, Text = report }, true))
+                    { ScaleHeight = true },
+                new TableRow(null, export, apply, cancel)
+            }
+        };
+        return preview.ShowModal(this);
     }
 
     private JsonObject[] Devices => working["Devices"]!.AsArray().OfType<JsonObject>().ToArray();

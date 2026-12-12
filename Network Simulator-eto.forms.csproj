@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Remove="Engine/**/*.cs" />
     <ProjectReference Include="Engine/PortableNetwork/PortableNetwork.csproj" />
+    <None Update="ThirdPartyNotices/PacketTracerFormat*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
   </ItemGroup>
 </Project>
