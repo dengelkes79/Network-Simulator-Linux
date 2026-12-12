@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <BuildPlatform>Gtk</BuildPlatform>
-    <UseXeto>True</UseXeto>
     <Nullable>enable</Nullable>
     <RootNamespace>Network_Simulator_eto.forms</RootNamespace>
   </PropertyGroup>

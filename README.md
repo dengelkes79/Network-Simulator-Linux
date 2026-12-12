@@ -9,5 +9,5 @@ Run from an Ubuntu X11 session:
 GDK_BACKEND=x11 dotnet run --project "Network Simulator-eto.forms.csproj"
 ```
 
-Use **Open Topology** to open your own .cetopology file. The repository
+The app opens directly to a blank topology editor. Use **File → Import Topology** to open your own .cetopology file. The repository
 contains no labs.

@@ -1,9 +1,0 @@
-
-
-<Form xmlns="http://schema.picoe.ca/eto.forms"
-      Title="Network Simulator" ClientSize="420,180" Padding="20">
-    <StackLayout Spacing="10">
-        <Button Text="Open Topology…" Click="OpenTopology" />
-        <Button Text="New Topology" Click="NewTopology" />
-    </StackLayout>
-</Form>
