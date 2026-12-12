@@ -15,7 +15,6 @@ internal sealed partial class NetworkTopologyDesigner
 {
     private const BindingFlags RuntimeMethods = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
     private const string AnalyzerTitle = "Network Protocol Analyzer (event summaries)";
-    internal (string Exam, string PracticeSet, string Question) AnalyzerExportId { get; init; } = ("", "", "");
     private bool? runtimeCaptureEnabled;
     private bool CaptureEnabled => simulationMode.SelectedIndex == 1;
     private object? RuntimeTopology => lab?.GetType().GetField("attempt", RuntimeMethods)?.GetValue(lab);
@@ -51,10 +50,6 @@ internal sealed partial class NetworkTopologyDesigner
     private Form CreateAnalyzer()
     {
         var window = new Form { Title = AnalyzerTitle, ClientSize = new Size(1140, 650), MinimumSize = new Size(780, 430) };
-        var exam = AnalyzerField(65);
-        var practice = AnalyzerField(180);
-        var question = AnalyzerField(76);
-        (exam.Text, practice.Text, question.Text) = AnalyzerExportId;
         var routeOrder = AnalyzerOptions("Oldest first", "Newest first");
         var spanOrder = AnalyzerOptions("Oldest first", "Newest first");
         var host = AnalyzerField(110, "Hostname");
@@ -141,17 +136,9 @@ internal sealed partial class NetworkTopologyDesigner
         foreach (var filter in new[] { host, routeQuery, spanHost, spanQuery })
             filter.TextChanged += (_, _) => Refresh(true);
 
-        string exportPrefix()
-        {
-            var numberedExam = System.Text.RegularExpressions.Regex.Match(exam.Text.Trim(), @"^(?:Exam\s*|E)?([0-9]+)$",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            string examId = numberedExam.Success ? "E" + numberedExam.Groups[1].Value : exam.Text;
-            return string.Join("-", new[] { examId, practice.Text, "Q" + question.Text }
-                .Select(part => new string(part.Where(character => char.IsLetterOrDigit(character) || character is '-' or '_').ToArray())));
-        }
         void Export(string name, string content)
         {
-            using var picker = new SaveFileDialog { Title = "Export " + name, FileName = $"{exportPrefix()}-{name}-{DateTime.Now:yyyyMMdd-HHmmss}.txt" };
+            using var picker = new SaveFileDialog { Title = "Export " + name, FileName = $"Network-Simulator-{name}-{DateTime.Now:yyyyMMdd-HHmmss}.txt" };
             picker.Filters.Add(new FileFilter("Text files", ".txt"));
             if (picker.ShowDialog(window) == DialogResult.Ok) File.WriteAllText(picker.FileName, content);
         }
@@ -189,14 +176,6 @@ internal sealed partial class NetworkTopologyDesigner
         var tabs = new TabControl { Pages = { new TabPage { Text = "Routing Events", Content = routes },
             new TabPage { Text = "SPAN Capture", Content = capture } } };
         var layout = AnalyzerPage();
-        var exportFields = AnalyzerRow(new Label { Text = "Export ID   Exam:" }, exam, new Label { Text = "Practice set:" }, practice,
-            new Label { Text = "Question:" }, question);
-        var exportHeader = AnalyzerRow(exportFields);
-        exportHeader.Items.Add(new StackLayoutItem(new Label
-        {
-            Text = "Example: E1-Exam-A-Test-Q19. Used in both export tabs.", Wrap = WrapMode.Word
-        }, true));
-        layout.Items.Add(exportHeader);
         layout.Items.Add(new StackLayoutItem(tabs, true));
         window.Content = layout;
         var refresh = new UITimer { Interval = .75 };
