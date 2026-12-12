@@ -2,11 +2,11 @@
 
 ## Install on Ubuntu amd64
 
-Download the .deb and its checksum from the [Linux v0.1.0 release](https://github.com/dengelkes79/Network-Simulator-Linux/releases/tag/v0.1.0).
+Download the .deb and its checksum from the [Linux v0.1.1 release](https://github.com/dengelkes79/Network-Simulator-Linux/releases/tag/v0.1.1).
 Install it with:
 
 ```bash
-sudo apt install ./network-simulator_0.1.0_amd64.deb
+sudo apt install ./network-simulator_0.1.1_amd64.deb
 ```
 
 Launch **Network Simulator** from Applications. The package includes the .NET runtime.
