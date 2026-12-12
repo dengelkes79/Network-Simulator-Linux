@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/Dependencies/">
+    <Project Path="Engine/PortableNetwork/PortableNetwork.csproj" />
+    <Project Path="Engine/ThirdParty/FxSsh/FxSsh.csproj" />
+  </Folder>
+  <Project Path="Network Simulator-eto.forms.csproj" />
+</Solution>

@@ -1,0 +1,13 @@
+# Network Simulator for Linux
+
+Build from this checkout with the .NET 10 SDK and GTK 3 installed.
+The engine and GTK editor sources required to build are included.
+
+Run from an Ubuntu X11 session:
+
+```bash
+GDK_BACKEND=x11 dotnet run --project "Network Simulator-eto.forms.csproj"
+```
+
+Use **Open Topology** to open your own .cetopology file. The repository
+contains no labs.
